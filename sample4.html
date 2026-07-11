@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ZenPulse | Immersive Calm System</title>
+
+<style>
+:root {
+    --bg: #0f172a;
+    --calm: #14b8a6;
+    --stress: #f43f5e;
+    --text: #f8fafc;
+}
+
+body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica;
+    overflow: hidden;
+    transition: background 1s ease;
+}
+
+/* Background Canvas */
+#bgCanvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+}
+
+/* Layout */
+.section {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    box-sizing: border-box;
+    transition: opacity 0.6s ease;
+}
+
+.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Glass */
+.glass {
+    background: rgba(255,255,255,0.08);
+    backdrop-filter: blur(20px);
+    border-radius: 20px;
+    padding: 30px;
+    border: 1px solid rgba(255,255,255,0.15);
+    box-shadow: 0 0 40px rgba(0,0,0,0.3);
+}
+
+/* Orb */
+#orb {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    filter: blur(10px);
+    background: radial-gradient(circle, var(--calm), transparent);
+    animation: pulse 3s infinite;
+}
+
+@keyframes pulse {
+    0%,100% { transform: scale(1); }
+    50% { transform: scale(1.2); }
+}
+
+/* Stress Bar */
+#stress-bar-container {
+    width: 250px;
+    height: 12px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 20px;
+    overflow: hidden;
+    margin-top: 20px;
+}
+
+#stress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #14b8a6, #f43f5e);
+    transition: width 0.4s ease;
+}
+
+/* Breather */
+.breather {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(20,184,166,0.6), transparent);
+    animation: breathe 8s infinite ease-in-out;
+}
+
+@keyframes breathe {
+    0% { transform: scale(1); box-shadow: 0 0 20px rgba(20,184,166,0.5); }
+    50% { transform: scale(2.3); box-shadow: 0 0 80px rgba(20,184,166,1); }
+    100% { transform: scale(1); box-shadow: 0 0 20px rgba(20,184,166,0.5); }
+}
+
+/* Buttons */
+button {
+    margin-top: 15px;
+    padding: 12px 24px;
+    border-radius: 30px;
+    border: 1px solid white;
+    background: rgba(255,255,255,0.1);
+    color: white;
+    cursor: pointer;
+    transition: transform 0.2s ease;
+}
+button:hover {
+    transform: scale(1.05);
+}
+
+/* Pop Game */
+#pop-container {
+    display: grid;
+    grid-template-columns: repeat(4, 60px);
+    gap: 15px;
+    margin-top: 20px;
+}
+
+.pop-bubble {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: var(--calm);
+    cursor: pointer;
+    transition: transform 0.2s;
+}
+
+/* Thought Bubble */
+.thought-bubble {
+    background: rgba(255,255,255,0.1);
+    padding: 20px;
+    border-radius: 50px;
+    border: 1px solid rgba(255,255,255,0.2);
+    transition: transform 0.3s ease;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<!-- DASHBOARD -->
+<div id="dashboard" class="section">
+    <div class="glass">
+        <div id="orb"></div>
+        <h2>ZenPulse</h2>
+        <p>Monitoring your activity...</p>
+        <div id="stress-bar-container">
+            <div id="stress-bar"></div>
+        </div>
+        <button id="enable-btn">Start Sensor Monitoring</button>
+    </div>
+</div>
+
+<!-- CHOICE INTERVENTION -->
+<div id="choice" class="section hidden">
+    <div class="glass">
+        <h2>You seem stressed</h2>
+        <p>How would you like to relax?</p>
+        <button onclick="showBreathing()">Breathing</button>
+        <button onclick="showThoughtClearer()">Clear Thought</button>
+        <button onclick="showPopGame()">Pop Game</button>
+        <button onclick="resetSystem()">Cancel</button>
+    </div>
+</div>
+
+<!-- BREATHING -->
+<div id="breathing" class="section hidden">
+    <div class="breather"></div>
+    <h1 id="guide-text">Inhale...</h1>
+    <button onclick="resetSystem()">I'm feeling better</button>
+</div>
+
+<!-- POP GAME -->
+<div id="pop-game" class="section hidden">
+    <h2>Pop the bubbles!</h2>
+    <div id="pop-container"></div>
+    <button onclick="resetSystem()">Done</button>
+</div>
+
+<!-- THOUGHT CLEARER -->
+<div id="thought-clearer" class="section hidden">
+    <div class="thought-bubble" id="bubble">
+        Swipe this intrusive thought away
+    </div>
+    <button onclick="resetSystem()">Done</button>
+</div>
+
+<audio id="calm-sound" loop>
+    <source src="calm.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+let stressScore = 0;
+let lastTap = 0;
+let isInterventionActive = false;
+let breathingInterval;
+
+const dash = document.getElementById('dashboard');
+const choice = document.getElementById('choice');
+const breathing = document.getElementById('breathing');
+const thoughtClearer = document.getElementById('thought-clearer');
+const popGame = document.getElementById('pop-game');
+const stressBar = document.getElementById('stress-bar');
+const orb = document.getElementById('orb');
+
+/* Sensor Enable */
+document.getElementById('enable-btn').onclick = async () => {
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+        const permission = await DeviceMotionEvent.requestPermission();
+        if (permission !== 'granted') return;
+    }
+    startMonitoring();
+};
+
+/* Monitoring */
+function startMonitoring() {
+
+    window.addEventListener('devicemotion', (event) => {
+        const acc = event.accelerationIncludingGravity;
+        if (!acc) return;
+        const movement = Math.abs(acc.x) + Math.abs(acc.y) + Math.abs(acc.z);
+        if (movement > 22) updateStress(1.5);
+    });
+
+    window.addEventListener('pointerdown', () => {
+        const now = Date.now();
+        if (now - lastTap < 300) updateStress(4);
+        lastTap = now;
+    });
+
+    setInterval(() => {
+        if (stressScore > 0) updateStress(-0.2);
+    }, 1000);
+}
+
+/* Stress Logic */
+function updateStress(value) {
+    stressScore = Math.max(0, Math.min(100, stressScore + value));
+    stressBar.style.width = stressScore + "%";
+
+    if (stressScore > 10) {
+        orb.style.background = `radial-gradient(circle, var(--stress), transparent)`;
+        document.body.style.background = "#2d0a10";
+    } else {
+        orb.style.background = `radial-gradient(circle, var(--calm), transparent)`;
+        document.body.style.background = "#0f172a";
+    }
+
+    if (stressScore > 25 && !isInterventionActive) {
+        triggerIntervention();
+    }
+}
+
+/* Trigger Choice Screen */
+function triggerIntervention() {
+    isInterventionActive = true;
+    dash.classList.add('hidden');
+    choice.classList.remove('hidden');
+}
+
+/* Show Sections */
+function showBreathing() {
+    choice.classList.add('hidden');
+    breathing.classList.remove('hidden');
+    document.getElementById("calm-sound").play();
+
+    breathingInterval = setInterval(() => {
+        const guide = document.getElementById('guide-text');
+        guide.innerText =
+            guide.innerText === "Inhale..." ? "Exhale..." : "Inhale...";
+    }, 4000);
+}
+
+function showThoughtClearer() {
+    choice.classList.add('hidden');
+    thoughtClearer.classList.remove('hidden');
+}
+
+function showPopGame() {
+    choice.classList.add('hidden');
+    popGame.classList.remove('hidden');
+    createBubbles();
+}
+
+/* Pop Game */
+function createBubbles() {
+    const container = document.getElementById("pop-container");
+    container.innerHTML = "";
+    for (let i = 0; i < 12; i++) {
+        const bubble = document.createElement("div");
+        bubble.classList.add("pop-bubble");
+        bubble.onclick = () => {
+            bubble.style.transform = "scale(0)";
+            if (navigator.vibrate) navigator.vibrate(50);
+        };
+        container.appendChild(bubble);
+    }
+}
+
+/* Reset */
+function resetSystem() {
+    stressScore = 0;
+    isInterventionActive = false;
+    stressBar.style.width = "0%";
+    document.body.style.background = "#0f172a";
+    orb.style.background = `radial-gradient(circle, var(--calm), transparent)`;
+    clearInterval(breathingInterval);
+    document.getElementById("calm-sound").pause();
+
+    dash.classList.remove('hidden');
+    choice.classList.add('hidden');
+    breathing.classList.add('hidden');
+    thoughtClearer.classList.add('hidden');
+    popGame.classList.add('hidden');
+}
+
+/* Thought Swipe */
+let startX = 0;
+const bubble = document.getElementById('bubble');
+
+bubble.addEventListener('touchstart', e => {
+    startX = e.touches[0].clientX;
+});
+
+bubble.addEventListener('touchmove', e => {
+    let diff = e.touches[0].clientX - startX;
+    bubble.style.transform = `translateX(${diff}px) rotate(${diff/10}deg)`;
+});
+
+/* Background Particles */
+const canvas = document.getElementById("bgCanvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let particles = [];
+for (let i = 0; i < 60; i++) {
+    particles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        radius: Math.random() * 2 + 1,
+        speed: Math.random() * 0.5 + 0.2
+    });
+}
+
+function animateBackground() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles.forEach(p => {
+        p.y -= p.speed;
+        if (p.y < 0) p.y = canvas.height;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(20,184,166,0.5)";
+        ctx.fill();
+    });
+    requestAnimationFrame(animateBackground);
+}
+animateBackground();
+
+</script>
+</body>
+</html>
